@@ -1,0 +1,16 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="stone" x2="1" y2="1"><stop stop-color="#9c9363"/><stop offset=".5" stop-color="#726e49"/><stop offset="1" stop-color="#a59769"/></linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".12" numOctaves="4" seed="17" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+    <pattern id="border" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M8 6v36m32-36v36M10 14h28M10 34h28M16 19l8 10 8-10M24 29v6" fill="none" stroke="#4c4732" stroke-width="2" opacity=".4"/></pattern>
+  </defs>
+  <path fill="url(#stone)" d="M0 0h1000v700H0z"/>
+  <path fill="#746849" d="M0 0h1000v700H0z" filter="url(#grain)" opacity=".18"/>
+  <rect x="9" y="9" width="982" height="682" fill="none" stroke="#d2b778" stroke-width="8"/>
+  <rect x="24" y="24" width="952" height="652" fill="none" stroke="#3a3a27" stroke-width="4"/>
+  <path fill="url(#border)" d="M28 28h944v45H28zm0 599h944v45H28z"/>
+  <path d="M64 99h872v502H64z" fill="#384a39" stroke="#cec08c" stroke-width="4"/>
+  <path d="M64 350h872M500 99v502" fill="none" stroke="#caba7a" stroke-width="2" opacity=".35"/>
+  <circle cx="500" cy="350" r="110" fill="none" stroke="#d2bb7a" stroke-width="3" opacity=".16"/>
+  <path d="M405 350q95-70 190 0-95 70-190 0zm95-44a44 44 0 1 0 0 88 44 44 0 0 0 0-88z" fill="none" stroke="#d2bb7a" stroke-width="4" opacity=".16"/>
+</svg>

@@ -6,13 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "format": "prettier --write \"src/**/*.{ts,css}\" \"tests/**/*.html\" index.html",
+    "format:check": "prettier --check \"src/**/*.{ts,css}\" \"tests/**/*.html\" index.html"
   },
   "devDependencies": {
     "@vitejs/devtools": "^0.8.3",
     "@vitejs/devtools-rolldown": "^0.8.3",
     "@vitejs/devtools-vite": "^0.8.3",
+    "prettier": "^3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "animejs": "^4.5.0"
   }
 }

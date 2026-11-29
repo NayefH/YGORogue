@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const keys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1']
+  const backup = keys.map((key) => localStorage.getItem(key))
+  const results = []
+  const check = (condition, name) => {
+    if (!condition) throw Error(name)
+    results.push('OK ' + name)
+  }
+  const click = (action) => document.querySelector(`[data-action="${action}"]`)?.click()
+  try {
+    keys.forEach((key) => localStorage.removeItem(key))
+    const { cards } = await import('../src/cards.ts')
+    await import('../src/main.ts')
+    click('catalog')
+    check(
+      document.querySelectorAll('.catalog-entry').length === cards.length,
+      'Alle Karten enthalten',
+    )
+    check(
+      document.querySelectorAll('.catalog-entry img').length === cards.length,
+      'Alle Karten mit Bild',
+    )
+    const search = document.querySelector('#catalog-search')
+    search.value = 'dunkler magier'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    const visible = () => [...document.querySelectorAll('.catalog-entry:not([hidden])')]
+    check(
+      visible().length > 0 &&
+        visible().every((e) => e.textContent.toLowerCase().includes('dunkler magier')),
+      'Namenssuche',
+    )
+    search.value = ''
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    const select = document.querySelector('#catalog-type')
+    select.value = 'trap'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    check(
+      visible().length > 0 && visible().every((e) => e.dataset.catalogType === 'trap'),
+      'Typfilter',
+    )
+    search.value = 'keine-karte-mit-diesem-namen'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    check(
+      !visible().length && !document.querySelector('.catalog-empty').hidden,
+      'Leeres Suchergebnis',
+    )
+    click('catalog-back')
+    check(!!document.querySelector('.home-main'), 'Rückkehr ins Hauptmenü')
+    click('slots')
+    click('slot:0')
+    click('draft-auto')
+    click('move:up')
+    const saved = localStorage.getItem(keys[0])
+    click('catalog')
+    check(!!document.querySelector('.catalog-page'), 'Archiv aus laufendem Spiel')
+    click('catalog-back')
+    check(
+      !!document.querySelector('.world-map') && localStorage.getItem(keys[0]) === saved,
+      'Rückkehr zur Karte ohne Spielstandsänderung',
+    )
+  } catch (error) {
+    results.push('FAIL ' + error.message)
+  } finally {
+    keys.forEach((key, i) =>
+      backup[i] === null ? localStorage.removeItem(key) : localStorage.setItem(key, backup[i]),
+    )
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  }
+</script>

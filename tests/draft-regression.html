@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const keys = ['duel-chronicles-slot-0', 'duel-chronicles-slot-1', 'duel-chronicles-meta-v1']
+  const backup = keys.map((key) => localStorage.getItem(key))
+  const results = []
+  const check = (condition, label) => {
+    if (!condition) throw Error(label)
+    results.push('OK ' + label)
+  }
+  const click = (action) => document.querySelector(`[data-action="${action}"]`)?.click()
+  const state = (slot = 0) => JSON.parse(localStorage.getItem(keys[slot]))
+  try {
+    keys.forEach((key) => localStorage.removeItem(key))
+    const { cards } = await import('../src/cards.ts')
+    await import('../src/main.ts')
+    click('slots')
+    click('slot:0')
+    let current = state()
+    check(
+      current.screen === 'draft' && current.deck.length === 0,
+      'Neuer Spielstand beginnt mit leerem Deck',
+    )
+    check(document.querySelectorAll('.draft-option').length === 3, 'Drei Vorschläge sichtbar')
+    const choices = current.draftOffers.map((c) => c.id)
+    check(
+      choices.length === 3 && new Set(choices).size === 3,
+      'Drei unterschiedliche Vorschläge gespeichert',
+    )
+    const first = choices[1]
+    click('draft-pick:1')
+    current = state()
+    check(current.deck.length === 1 && current.deck[0].id === first, 'Ausgewählte Karte im Deck')
+    check(current.screen === 'draft' && current.draftOffers.length === 3, 'Nächste drei Vorschläge')
+    const before = JSON.stringify({ deck: current.deck, offers: current.draftOffers })
+    click('savehome')
+    click('slots')
+    click('slot:0')
+    current = state()
+    check(
+      current.screen === 'draft' &&
+        JSON.stringify({ deck: current.deck, offers: current.draftOffers }) === before,
+      'Entwurf und Vorschläge nach Fortsetzen erhalten',
+    )
+    click('draft-auto')
+    current = state()
+    check(
+      current.screen === 'map' && current.deck.length === 15,
+      'Auto vervollständigt Deck und öffnet Karte',
+    )
+    check(current.deck[0].id === first, 'Auto behält manuell gewählte Karten')
+    check(
+      current.deck.every((c) => cards.some((known) => known.id === c.id)),
+      'Auto enthält nur bekannte Karten',
+    )
+    check(
+      current.deck.filter((c) => c.type === 'monster' && c.level < 5).length >= 10,
+      'Auto-Deck enthält genügend beschwörbare Monster',
+    )
+    check(
+      current.deck.some((c) => c.id === 46986414),
+      'Auto-Deck enthält Yugis Dunklen Magier',
+    )
+    click('savehome')
+    click('slots')
+    click('slot:1')
+    for (let i = 0; i < 15; i++) {
+      const s = state(1)
+      check(s.screen === 'draft' && s.draftOffers.length === 3, `Runde ${i + 1}: drei Vorschläge`)
+      const picked = s.draftOffers[0].id
+      click('draft-pick:0')
+      check(state(1).deck[i]?.id === picked, `Runde ${i + 1}: Auswahl gespeichert`)
+    }
+    const manual = state(1)
+    check(manual.screen === 'map' && manual.deck.length === 15, 'Manuelle Auswahl beendet Deckbau')
+    check(
+      manual.deck.filter((c) => c.type === 'monster' && c.level < 5).length >= 10,
+      'Manuelles Deck bleibt spielbar',
+    )
+    click('savehome')
+    const old = state(0)
+    delete old.draftOffers
+    old.screen = 'map'
+    old.gold = 123
+    localStorage.setItem(keys[0], JSON.stringify(old))
+    click('slots')
+    click('slot:0')
+    check(
+      state().screen === 'map' && state().gold === 123 && !!document.querySelector('.world-map'),
+      'Bestehender Spielstand startet ohne erneuten Deckbau',
+    )
+  } catch (error) {
+    results.push('FAIL ' + error.message)
+  } finally {
+    keys.forEach((key, i) =>
+      backup[i] === null ? localStorage.removeItem(key) : localStorage.setItem(key, backup[i]),
+    )
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  }
+</script>

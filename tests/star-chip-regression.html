@@ -1,0 +1,168 @@
+﻿<!doctype html>
+<meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const keys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1']
+  const backup = keys.map((key) => localStorage.getItem(key))
+  const results = []
+  const check = (value, label) => {
+    if (!value) throw Error(label)
+    results.push('OK ' + label)
+  }
+  const click = (action) => document.querySelector(`[data-action="${action}"]`)?.click()
+  try {
+    keys.forEach((key) => localStorage.removeItem(key))
+    const { worldNpcs } = await import('../src/world.ts')
+    await import('../src/main.ts')
+    const state = () => JSON.parse(localStorage.getItem(keys[0]))
+    const edit = (fn) => {
+      click('savehome')
+      const run = state()
+      fn(run)
+      localStorage.setItem(keys[0], JSON.stringify(run))
+      click('slots')
+      click('slot:0')
+    }
+    const prepareVictory = () =>
+      edit((run) => {
+        run.duel.turn = 2
+        run.duel.enemyLP = 1
+        run.duel.enemy = []
+        run.duel.field = [{ card: run.deck.find((c) => c.atk > 0), attacked: false }]
+      })
+    click('slots')
+    click('slot:0')
+    click('draft-auto')
+    check(state().starChips === 0, 'Neuer Lauf beginnt ohne Sternenchips')
+    edit((run) => {
+      run.stage = 1
+      run.starChips = 1
+      Object.assign(run.world, { region: 2, x: 7, y: 3, facing: 'up', encounterSteps: 1000 })
+    })
+    click('interact')
+    check(
+      document.querySelector('[data-action="duel"]')?.disabled,
+      'Turnierduell bei zu wenigen Chips gesperrt',
+    )
+    const forced = document.createElement('button')
+    forced.dataset.action = 'duel'
+    document.querySelector('#app').appendChild(forced)
+    forced.click()
+    forced.remove()
+    check(state().screen === 'map', 'Manipulierter Start ohne Chips bleibt gesperrt')
+    click('close')
+    edit((run) => {
+      run.starChips = 2
+    })
+    click('interact')
+    check(
+      !document.querySelector('[data-action="duel"]').disabled,
+      'Ausreichende Chips öffnen Turnierduell',
+    )
+    click('duel')
+    check(state().screen === 'cutscene', 'Turnierduell beginnt mit Zwischensequenz')
+    click('scene-skip')
+    prepareVictory()
+    click('selectfield:0')
+    click('direct')
+    check(state().starChips === 3, 'Turniersieg vergibt einen Sternenchip')
+    click('scene-skip')
+    click('reward:0')
+    edit((run) => {
+      Object.assign(run.world, {
+        region: 0,
+        x: 7,
+        y: 9,
+        facing: 'left',
+        encounterSteps: 1,
+        sideWins: [],
+      })
+    })
+    click('move:left')
+    let opponent = document.querySelector('.npc-dialog [data-action^="npc-action:"]')
+    check(!!opponent && !opponent.disabled, 'Zufallsbegegnung nach gezählten Schritten')
+    const id = opponent.dataset.action.split(':')[1]
+    const chipsBefore = state().starChips
+    check(state().world.encounterSteps >= 12, 'Neues Begegnungsintervall gespeichert')
+    opponent.click()
+    check(
+      state().screen === 'cutscene' && state().sideDuel === id,
+      'Zufallsduell beginnt mit Zwischensequenz',
+    )
+    click('scene-skip')
+    prepareVictory()
+    click('selectfield:0')
+    click('direct')
+    check(
+      state().starChips === chipsBefore + 1 && state().world.sideWins.includes(id),
+      'Erster Nebensieg gibt einen Chip und wird gespeichert',
+    )
+    check(
+      state().offers.some((c) => c.id === worldNpcs[id].card),
+      'Charakterkarte in Belohnungsauswahl',
+    )
+    click('reward:0')
+    edit((run) => {
+      Object.assign(run.world, {
+        region: 0,
+        x: 7,
+        y: 9,
+        facing: 'left',
+        encounterSteps: 1,
+        sideWins: Object.keys(worldNpcs).filter((key) => worldNpcs[key].kind === 'side'),
+      })
+    })
+    const chips = state().starChips,
+      gold = state().gold,
+      souls = JSON.parse(localStorage.getItem(keys[1])).shards,
+      deck = state().deck.length
+    click('move:left')
+    opponent = document.querySelector('.npc-dialog [data-action^="npc-action:"]')
+    check(
+      !!opponent && !opponent.disabled,
+      'Rückkampf möglich, wenn alle Nebenfiguren besiegt sind',
+    )
+    opponent.click()
+    check(
+      state().screen === 'cutscene' && state().sideRepeat,
+      'Rückkampf beginnt mit Zwischensequenz',
+    )
+    click('scene-skip')
+    prepareVictory()
+    click('selectfield:0')
+    click('direct')
+    check(state().screen === 'map', 'Rückkampf führt zur Karte zurück')
+    check(
+      state().starChips === chips &&
+        state().gold === gold &&
+        state().deck.length === deck &&
+        JSON.parse(localStorage.getItem(keys[1])).shards === souls,
+      'Rückkampf vergibt keine weiteren Belohnungen',
+    )
+    edit((run) => {
+      run.stage = 2
+      run.world.sideWins = []
+      delete run.starChips
+    })
+    click('savehome')
+    check(state().starChips === 4, 'Alter Spielstand erhält rückwirkend Chips für erreichte Runde')
+    const legacy = state()
+    delete legacy.starChips
+    legacy.world.sideWins = Object.keys(worldNpcs).filter((key) => worldNpcs[key].kind === 'side')
+    localStorage.setItem(keys[0], JSON.stringify(legacy))
+    click('slots')
+    click('slot:0')
+    click('savehome')
+    check(
+      state().starChips === 2 + legacy.world.sideWins.length,
+      'Alte Nebensiege zählen bei der Chip-Migration',
+    )
+  } catch (error) {
+    results.push('FAIL ' + error.message)
+  } finally {
+    keys.forEach((key, i) =>
+      backup[i] === null ? localStorage.removeItem(key) : localStorage.setItem(key, backup[i]),
+    )
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  }
+</script>

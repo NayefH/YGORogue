@@ -1,0 +1,216 @@
+<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const testKeys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1']
+  const backup = testKeys.map((k) => localStorage.getItem(k))
+  try {
+    for (const k of testKeys) localStorage.removeItem(k)
+    await import('../src/main.ts')
+    const key = 'duel-chronicles-slot-0',
+      click = (a) => document.querySelector(`[data-action="${a}"]`)?.click(),
+      state = () => JSON.parse(localStorage.getItem(key))
+    const edit = (fn) => {
+      click('savehome')
+      const s = state()
+      fn(s)
+      localStorage.setItem(key, JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+    }
+    const score = (c) =>
+      c.effect === 'wipe'
+        ? 3200
+        : c.effect === 'destroy'
+          ? 2800
+          : c.effect === 'draw'
+            ? 2600
+            : c.effect === 'heal'
+              ? 1800
+              : c.level < 5
+                ? c.atk + 500
+                : c.atk - 500
+    function fight() {
+      let safe = 0
+      while (state().screen === 'duel' && safe++ < 25) {
+        let d = state().duel
+        for (let i = d.hand.length - 1; i >= 0; i--) {
+          d = state().duel
+          if (!d) break
+          const c = d.hand[i]
+          if (!c || c.type === 'monster') continue
+          const use =
+            (c.effect === 'heal' && d.playerLP <= 3000) ||
+            (c.effect === 'draw' && d.deck.length >= 2) ||
+            ((c.effect === 'destroy' || c.effect === 'wipe') && d.enemy.length > 0)
+          if (use) {
+            click('hand:' + i)
+            click('play')
+          }
+        }
+        d = state().duel
+        if (!d) break
+        const lows = d.hand
+            .map((c, i) => ({ c, i }))
+            .filter((x) => x.c.type === 'monster' && x.c.level < 5)
+            .sort((a, b) => b.c.atk - a.c.atk),
+          highs = d.hand
+            .map((c, i) => ({ c, i }))
+            .filter((x) => x.c.type === 'monster' && x.c.level >= 5)
+            .sort((a, b) => b.c.atk - a.c.atk),
+          high = highs[0],
+          low = lows[0]
+        let chosen = null
+        if (
+          high &&
+          d.field.length &&
+          high.c.atk >= Math.min(...d.field.map((u) => u.card.atk)) + 400 &&
+          (!low || d.field.length >= 3 || high.c.atk >= low.c.atk + 600)
+        )
+          chosen = high
+        else if (low && d.field.length < 3) chosen = low
+        if (chosen) {
+          click('hand:' + chosen.i)
+          const threatening = d.enemy.some(
+            (e) => !e.faceDown && e.position !== 'defense' && e.card.atk > chosen.c.atk,
+          )
+          click(threatening && chosen.c.def > chosen.c.atk ? 'set' : 'play')
+        }
+        for (let i = 0; i < 3; i++) {
+          d = state().duel
+          if (!d || d.turn === 1) break
+          let u = d.field[i]
+          if (!u || u.attacked) continue
+          if (u.position === 'defense') {
+            const canChange = u.changedTurn !== d.turn,
+              canAttack =
+                !d.enemy.length ||
+                d.enemy.some(
+                  (e) =>
+                    !e.faceDown &&
+                    u.card.atk >= (e.position === 'defense' ? e.card.def : e.card.atk),
+                )
+            if (!canChange || !canAttack) continue
+            click('selectfield:' + i)
+            click('position')
+            d = state().duel
+            u = d.field[i]
+          }
+          if (!d.enemy.length) {
+            click('selectfield:' + i)
+            click('direct')
+          } else {
+            let target = -1,
+              best = -1
+            d.enemy.forEach((e, j) => {
+              if (e.faceDown) {
+                if (target < 0) target = j
+                return
+              }
+              const strength = e.position === 'defense' ? e.card.def : e.card.atk
+              if (strength <= u.card.atk && strength > best) {
+                best = strength
+                target = j
+              }
+            })
+            if (target >= 0) {
+              click('selectfield:' + i)
+              click('attack:' + target)
+            }
+          }
+        }
+        if (state().screen === 'duel') click('endturn')
+      }
+      if (!['cutscene', 'reward', 'end'].includes(state().screen))
+        throw Error('Duell nicht beendet')
+    }
+    try {
+      click('slots')
+      click('slot:0')
+      click('draft-auto')
+      click('savehome')
+      const base = state()
+      let wins = 0,
+        losses = [0, 0, 0, 0, 0]
+      for (let n = 0; n < 10; n++) {
+        if (document.querySelector('[data-action="savehome"]')) click('savehome')
+        localStorage.setItem(key, JSON.stringify(base))
+        click('slots')
+        click('slot:0')
+        for (let stage = 0; stage < 5; stage++) {
+          if (stage > 0) {
+            // A tournament victory gives one chip; earn the second one in a real side duel.
+            const side = [
+              { id: 'rex', region: 1, x: 10, y: 7, facing: 'right' },
+              { id: 'mako', region: 5, x: 7, y: 3, facing: 'up' },
+              { id: 'keith', region: 3, x: 10, y: 7, facing: 'right' },
+              { id: 'bonz', region: 1, x: 10, y: 3, facing: 'right' },
+            ][stage - 1]
+            edit((s) => {
+              s.world.region = side.region
+              s.world.x = side.x
+              s.world.y = side.y
+              s.world.facing = side.facing
+            })
+            click('interact')
+            click('npc-action:' + side.id)
+            click('scene-skip')
+            fight()
+            if (state().screen === 'end') {
+              losses[stage]++
+              break
+            }
+            const sideOffers = state().offers
+            let sideBest = 0
+            for (let i = 1; i < sideOffers.length; i++)
+              if (score(sideOffers[i]) > score(sideOffers[sideBest])) sideBest = i
+            click('reward:' + sideBest)
+            edit((s) => {
+              s.world.region = 0
+              s.world.x = 4
+              s.world.y = 5
+              s.world.facing = 'left'
+            })
+            click('interact')
+            const heal = document.querySelector('[data-action="heal"]')
+            if (heal && !heal.disabled && state().hp <= 3200) heal.click()
+            click('next')
+          }
+          edit((s) => {
+            s.world.region = stage * 2
+            s.world.x = 7
+            s.world.y = 3
+            s.world.facing = 'up'
+          })
+          click('interact')
+          click('duel')
+          click('scene-skip')
+          fight()
+          if (state().cutscene.kind === 'defeat') {
+            losses[stage]++
+            break
+          }
+          click('scene-skip')
+          if (stage === 4) {
+            wins++
+            break
+          }
+          const offers = state().offers
+          let best = 0
+          for (let i = 1; i < offers.length; i++)
+            if (score(offers[i]) > score(offers[best])) best = i
+          click('reward:' + best)
+        }
+      }
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        `<pre id="result">Explorative Stichprobe (10 Läufe): ${wins} Siege; Niederlagen je Runde ${losses.join(', ')}</pre>`,
+      )
+    } catch (e) {
+      document.body.insertAdjacentHTML('beforeend', `<pre id="result">FAIL ${e.message}</pre>`)
+    }
+  } finally {
+    testKeys.forEach((k, i) =>
+      backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+    )
+  }
+</script>

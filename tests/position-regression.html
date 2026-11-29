@@ -1,0 +1,224 @@
+﻿<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const keys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1']
+  const backup = keys.map((k) => localStorage.getItem(k))
+  const results = []
+  try {
+    keys.forEach((k) => localStorage.removeItem(k))
+    const { byId } = await import('../src/cards.ts')
+    await import('../src/main.ts')
+    const key = keys[0],
+      state = () => JSON.parse(localStorage.getItem(key)),
+      click = (a) => document.querySelector(`[data-action="${a}"]`)?.click(),
+      check = (x, s) => {
+        if (!x) throw Error(s)
+        results.push('OK ' + s)
+      },
+      edit = (fn) => {
+        click('savehome')
+        const s = state()
+        fn(s)
+        localStorage.setItem(key, JSON.stringify(s))
+        click('slots')
+        click('slot:0')
+      }
+    click('slots')
+    click('slot:0')
+    click('draft-auto')
+    edit((s) => {
+      s.deck = [
+        91152256, 91152256, 97590747, 15025844, 13039848, 23771716, 14898066, 93013676, 40640057,
+        28279543, 70781052, 46986414, 83764718, 55144522, 44095762,
+      ].map(byId)
+      s.world.x = 7
+      s.world.y = 3
+      s.world.facing = 'up'
+    })
+    click('interact')
+    click('duel')
+    click('scene-skip')
+    edit((s) => {
+      const d = s.duel
+      d.turn = 2
+      d.summoned = false
+      d.hand = [s.deck.find((c) => c.id === 15025844)]
+      d.field = []
+      d.enemy = []
+      d.deck = s.deck.slice()
+      d.enemyDeck = s.deck.slice()
+    })
+    click('hand:0')
+    click('set')
+    let s = state()
+    check(
+      s.duel.field[0].faceDown && s.duel.field[0].position === 'defense',
+      'Monster verdeckt gesetzt',
+    )
+    click('selectfield:0')
+    check(
+      document.querySelector('[data-action="position"]').disabled &&
+        document.querySelector('[data-action="direct"]').disabled,
+      'Position im selben Zug gesperrt',
+    )
+    click('savehome')
+    click('slots')
+    click('slot:0')
+    check(state().duel.field[0].faceDown, 'Position gespeichert')
+    edit((s) => {
+      s.duel.turn = 3
+      s.duel.field[0].attacked = false
+      s.duel.enemy = []
+    })
+    click('selectfield:0')
+    click('position')
+    check(
+      state().duel.field[0].position === 'attack' && !state().duel.field[0].faceDown,
+      'Aufdecken und Angriffsposition',
+    )
+    check(document.querySelector('[data-action="position"]').disabled, 'Nur ein Positionswechsel')
+    edit((s) => {
+      const d = s.duel,
+        att = s.deck.find((c) => c.id === 91152256),
+        def = s.deck.find((c) => c.id === 15025844)
+      d.turn = 3
+      d.playerLP = 4000
+      d.enemyLP = 4000
+      d.field = [{ card: att, attacked: false }]
+      d.enemy = [{ card: def, attacked: false, faceDown: true, position: 'defense' }]
+    })
+    check(
+      !document.querySelector('.enemy-field').textContent.includes('Mystische Elfe'),
+      'Gegnerkarte bleibt verborgen',
+    )
+    click('selectfield:0')
+    click('attack:0')
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    check(!!document.querySelector('.enemy-bar .duelist-portrait'), 'Gegnerportr\u00e4t im Duell')
+    check(
+      reducedMotion
+        ? getComputedStyle(document.querySelector('.arena'), '::before').animationName === 'none'
+        : document.querySelector('.player-bar:not(.enemy-bar) .lp-delta').textContent === '-600',
+      reducedMotion ? 'Reduzierte Bewegung' : 'Schadensanzeige',
+    )
+    s = state()
+    check(
+      s.duel.playerLP === 3400 &&
+        s.duel.enemyLP === 4000 &&
+        s.duel.field.length === 1 &&
+        s.duel.enemy.length === 1 &&
+        !s.duel.enemy[0].faceDown,
+      'Schaden gegen stärkere Verteidigung',
+    )
+    edit((s) => {
+      const d = s.duel,
+        att = s.deck.find((c) => c.id === 14898066),
+        def = s.deck.find((c) => c.id === 91152256)
+      d.turn = 3
+      d.playerLP = 4000
+      d.enemyLP = 4000
+      d.field = [{ card: att, attacked: false }]
+      d.enemy = [{ card: def, attacked: false, faceDown: true, position: 'defense' }]
+    })
+    click('selectfield:0')
+    click('attack:0')
+    s = state()
+    check(
+      s.duel.enemy.length === 0 && s.duel.enemyLP === 4000,
+      'Verteidiger zerstört ohne LP-Schaden',
+    )
+    edit((s) => {
+      const d = s.duel,
+        c = s.deck.find((c) => c.id === 91152256)
+      d.turn = 3
+      d.field = [{ card: c, attacked: false }]
+      d.enemy = [{ card: c, attacked: false, position: 'defense' }]
+      d.playerLP = 4000
+      d.enemyLP = 4000
+    })
+    click('selectfield:0')
+    click('attack:0')
+    s = state()
+    check(s.duel.enemy.length === 0, 'Verteidigung nutzt DEF statt ATK')
+    edit((s) => {
+      const d = s.duel,
+        att = s.deck.find((c) => c.id === 15025844),
+        def = s.deck.find((c) => c.id === 23771716)
+      d.turn = 3
+      d.field = [{ card: att, attacked: false }]
+      d.enemy = [{ card: def, attacked: false, position: 'defense' }]
+      d.playerLP = 4000
+      d.enemyLP = 4000
+    })
+    click('selectfield:0')
+    click('attack:0')
+    s = state()
+    check(
+      s.duel.field.length === 1 &&
+        s.duel.enemy.length === 1 &&
+        s.duel.playerLP === 4000 &&
+        s.duel.enemyLP === 4000,
+      'Gleichstand gegen Verteidigung',
+    )
+    edit((s) => {
+      const d = s.duel,
+        trap = s.deck.find((c) => c.id === 44095762),
+        c = s.deck.find((c) => c.id === 91152256)
+      d.turn = 4
+      d.hand = [trap]
+      d.setCards = []
+      d.enemy = [{ card: c, attacked: false }]
+      d.field = []
+    })
+    click('hand:0')
+    click('set')
+    s = state()
+    check(
+      s.duel.setCards.length === 1 &&
+        document.querySelector('[data-action="activate-set:0"]').disabled,
+      'Falle verdeckt und zunächst gesperrt',
+    )
+    edit((s) => {
+      s.duel.turn = 5
+    })
+    click('activate-set:0')
+    s = state()
+    check(s.duel.setCards.length === 0 && s.duel.enemy.length === 0, 'Gesetzte Falle aktiviert')
+    edit((s) => {
+      const d = s.duel,
+        def = s.deck.find((c) => c.id === 15025844),
+        att = s.deck.find((c) => c.id === 91152256)
+      d.turn = 3
+      d.field = [{ card: def, attacked: false, position: 'defense', faceDown: true }]
+      d.enemy = [{ card: att, attacked: false }]
+      d.enemyDeck = [att]
+      d.enemyHand = []
+      d.deck = s.deck.slice()
+      d.playerLP = 4000
+      d.enemyLP = 4000
+    })
+    click('endturn')
+    s = state()
+    check(
+      s.duel.playerLP === 4000 && s.duel.enemyLP === 3400 && !s.duel.field[0].faceDown,
+      'Gegner deckt Verteidiger auf und erhält Schaden',
+    )
+    click('seriesmusic')
+    check(
+      document.querySelector('iframe')?.src.includes('yjy3wGmHUnY'),
+      'Offizieller Serienmusikplayer',
+    )
+    const player = document.querySelector('iframe')
+    click('hand:0')
+    check(document.querySelector('iframe') === player, 'Musikplayer bleibt beim Spielen erhalten')
+    click('seriesmusic')
+    check(!document.querySelector('iframe'), 'Serienmusikplayer geschlossen')
+  } catch (e) {
+    results.push('FAIL ' + e.message)
+  } finally {
+    keys.forEach((k, i) =>
+      backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+    )
+  }
+  document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+</script>

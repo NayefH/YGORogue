@@ -1,0 +1,122 @@
+<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const key = 'duel-chronicles-music',
+    backup = localStorage.getItem(key),
+    OriginalAudioContext = window.AudioContext,
+    results = []
+  const check = (v, s) => {
+    if (!v) throw Error(s)
+    results.push('OK ' + s)
+  }
+  const oscillators = [],
+    gains = []
+  class Param {
+    constructor() {
+      this.events = []
+    }
+    setValueAtTime(v, t) {
+      this.events.push(['set', v, t])
+    }
+    linearRampToValueAtTime(v, t) {
+      this.events.push(['linear', v, t])
+    }
+    exponentialRampToValueAtTime(v, t) {
+      this.events.push(['exponential', v, t])
+    }
+    setTargetAtTime(v, t, c) {
+      this.events.push(['target', v, t, c])
+    }
+    cancelScheduledValues(t) {
+      this.events.push(['cancel', t])
+    }
+  }
+  class Gain {
+    constructor() {
+      this.gain = new Param()
+      this.disconnected = false
+      gains.push(this)
+    }
+    connect() {}
+    disconnect() {
+      this.disconnected = true
+    }
+  }
+  class Oscillator {
+    constructor() {
+      this.frequency = new Param()
+      this.started = 0
+      this.stopped = 0
+      this.disconnected = false
+      oscillators.push(this)
+    }
+    connect() {}
+    disconnect() {
+      this.disconnected = true
+    }
+    start() {
+      this.started++
+    }
+    stop() {
+      this.stopped++
+    }
+  }
+  class FakeAudioContext {
+    constructor() {
+      this.currentTime = 0
+      this.state = 'running'
+      this.destination = {}
+    }
+    createGain() {
+      return new Gain()
+    }
+    createOscillator() {
+      return new Oscillator()
+    }
+    resume() {
+      return Promise.resolve()
+    }
+  }
+  try {
+    window.AudioContext = FakeAudioContext
+    localStorage.removeItem(key)
+    const { BackgroundMusic } = await import('../src/music.ts')
+    const track = new BackgroundMusic()
+    track.start()
+    const first = oscillators.length
+    check(
+      first > 0 && oscillators.every((o) => o.started === 1 && o.stopped === 1),
+      'Musiknoten geplant',
+    )
+    track.start()
+    check(oscillators.length === first, 'Keine doppelte Wiedergabe')
+    track.stop()
+    check(
+      gains[0].gain.events.some((e) => e[0] === 'target' && e[1] === 0),
+      'Musik blendet aus',
+    )
+    track.start()
+    check(oscillators.length > first, 'Musik erneut starten')
+    track.stop()
+    await import('../src/main.ts')
+    const button = () => document.querySelector('[data-action="music"]')
+    check(button()?.getAttribute('aria-pressed') === 'true', 'Musiksteuerung vorhanden')
+    button().click()
+    check(
+      localStorage.getItem(key) === 'false' && button().getAttribute('aria-pressed') === 'false',
+      'Musik ausschalten gespeichert',
+    )
+    button().click()
+    check(
+      localStorage.getItem(key) === 'true' && button().getAttribute('aria-pressed') === 'true',
+      'Musik einschalten gespeichert',
+    )
+  } catch (e) {
+    results.push('FAIL ' + e.message)
+  } finally {
+    window.AudioContext = OriginalAudioContext
+    if (backup === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, backup)
+  }
+  document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+</script>

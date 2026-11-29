@@ -1,0 +1,124 @@
+<!doctype html><meta charset="utf-8" /><iframe
+  id="preview"
+  title="Layouttest"
+  src="/tests/layout-fixture.html"
+  style="width: 375px; height: 900px"
+></iframe>
+<script>
+  const keys = [
+      'duel-chronicles-slot-0',
+      'duel-chronicles-meta-v1',
+      'duel-chronicles-music',
+      'duel-chronicles-sound',
+    ],
+    backup = keys.map((k) => localStorage.getItem(k))
+  for (const k of keys) localStorage.removeItem(k)
+  document.querySelector('#preview').onload = () => {
+    const frame = document.querySelector('#preview'),
+      d = frame.contentDocument,
+      r = []
+    try {
+      const ok = (v, s) => {
+          if (!v) throw Error(s)
+          r.push('OK ' + s)
+        },
+        click = (a) => d.querySelector(`[data-action="${a}"]`)?.click(),
+        state = () => JSON.parse(localStorage.getItem(keys[0])),
+        fits = () => d.documentElement.scrollWidth <= d.documentElement.clientWidth
+      ok(fits(), 'Startseite ohne Überlauf')
+      ok(
+        d.querySelectorAll('.home-portrait img').length === 3 &&
+          Array.from(d.querySelectorAll('.home-portrait img')).every(
+            (i) => i.complete && i.naturalWidth > 0,
+          ),
+        'Lokale Charakterbilder',
+      )
+      const music = d.querySelector('[data-action="music"]'),
+        effects = d.querySelector('[data-action="sound"]')
+      ok(
+        !!music &&
+          !!effects &&
+          music.getBoundingClientRect().right <= d.documentElement.clientWidth &&
+          effects.getBoundingClientRect().right <= d.documentElement.clientWidth,
+        'Audio-Steuerung erreichbar',
+      )
+      click('music')
+      ok(localStorage.getItem(keys[2]) === 'false', 'Musik unabhängig abschaltbar')
+      click('slots')
+      click('slot:0')
+      click('draft-auto')
+      click('savehome')
+      let s = state()
+      s.world.x = 7
+      s.world.y = 3
+      s.world.facing = 'up'
+      localStorage.setItem(keys[0], JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+      click('interact')
+      click('duel')
+      click('scene-skip')
+      click('savehome')
+      s = state()
+      s.duel.hand = s.deck.slice()
+      localStorage.setItem(keys[0], JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+      const detail = d.querySelector('.selected-card-detail'),
+        hand = d.querySelector('.hand'),
+        play = d.querySelector('[data-action="play"]'),
+        direct = d.querySelector('[data-action="direct"]'),
+        top = hand.getBoundingClientRect().top
+      for (let i = 0; i < 15; i++) {
+        click('hand:' + i)
+        ok(Math.abs(hand.getBoundingClientRect().top - top) < 2, `Karte ${i + 1}: Layout stabil`)
+      }
+      ok(
+        detail === d.querySelector('.selected-card-detail') &&
+          play === d.querySelector('[data-action="play"]') &&
+          direct === d.querySelector('[data-action="direct"]'),
+        'Duellsteuerung bleibt erhalten',
+      )
+      ok(fits(), 'Duell ohne Überlauf')
+      for (const selector of ['.duel-top', '.arena', '.duel-message', '.duel-actions', '.selected-card-detail', '.set-zone', '.hand']) {
+        const rect = d.querySelector(selector).getBoundingClientRect()
+        ok(rect.top >= 0 && rect.bottom <= frame.clientHeight + 1, `${selector} visible in duel viewport`)
+      }
+      click('savehome')
+      s = state()
+      s.screen = 'shop'
+      s.worldShop = true
+      s.offers = s.deck.slice(0, 3)
+      s.gold = 100
+      localStorage.setItem(keys[0], JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+      const first = d.querySelector('.offer-entry'),
+        length = d.querySelectorAll('.offer-entry').length,
+        deck = state().deck.length
+      click('buy:0')
+      ok(
+        d.querySelector('.offer-entry') === first &&
+          d.querySelectorAll('.offer-entry').length === length &&
+          d.querySelector('[data-action="buy:0"]').disabled,
+        'Verkaufte Karte bleibt am Platz',
+      )
+      ok(state().deck.length === deck + 1 && state().gold === 50, 'Kauf wird nur einmal berechnet')
+      click('savehome')
+      click('slots')
+      click('slot:0')
+      ok(
+        d.querySelector('[data-action="buy:0"]').disabled && state().offers.length === 3,
+        'Verkauf nach Fortsetzen gespeichert',
+      )
+      ok(fits(), 'Shop ohne Überlauf')
+    } catch (e) {
+      r.push('FAIL ' + e.message)
+    } finally {
+      keys.forEach((k, i) =>
+        backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+      )
+    }
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${r.join(' | ')}</pre>`)
+  }
+</script>

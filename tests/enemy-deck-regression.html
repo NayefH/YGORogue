@@ -1,0 +1,194 @@
+﻿<!doctype html>
+<meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const keys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1'],
+    backup = keys.map((k) => localStorage.getItem(k)),
+    results = []
+  const check = (ok, label) => {
+    if (!ok) throw Error(label)
+    results.push('OK ' + label)
+  }
+  try {
+    keys.forEach((k) => localStorage.removeItem(k))
+    const { enemyDeckIds } = await import('../src/enemy-decks.ts')
+    const { cards } = await import('../src/cards.ts')
+    const { rivals } = await import('../src/story.ts')
+    const { worldNpcs } = await import('../src/world.ts')
+    await import('../src/main.ts')
+    const key = keys[0],
+      state = () => JSON.parse(localStorage.getItem(key)),
+      click = (action) => document.querySelector(`[data-action="${action}"]`)?.click(),
+      sort = (ids) => [...ids].sort((a, b) => a - b).join(',')
+    const opponents = [
+      ...rivals.map((r, stage) => ({
+        name: r.name,
+        stage,
+        signature: [35052053, 76812113, 74677422, 89631139, 46986414][stage],
+        region: stage * 2,
+        x: 7,
+        y: 3,
+        facing: 'up',
+      })),
+      {
+        name: 'Rex Raptor',
+        signature: 94119974,
+        side: 'rex',
+        region: 1,
+        x: 10,
+        y: 7,
+        facing: 'right',
+      },
+      {
+        name: 'Mako Tsunami',
+        signature: 13429800,
+        side: 'mako',
+        region: 5,
+        x: 7,
+        y: 3,
+        facing: 'up',
+      },
+      {
+        name: 'Bandit Keith',
+        signature: 87322377,
+        side: 'keith',
+        region: 3,
+        x: 10,
+        y: 7,
+        facing: 'right',
+      },
+      {
+        name: 'Maximillion Pegasus',
+        signature: 42386471,
+        side: 'pegasus',
+        region: 8,
+        x: 3,
+        y: 8,
+        facing: 'up',
+      },
+      { name: 'Bonz', signature: 66672569, side: 'bonz', region: 1, x: 10, y: 3, facing: 'right' },
+      {
+        name: 'Odion',
+        signature: 47986555,
+        side: 'odion',
+        region: 7,
+        x: 10,
+        y: 7,
+        facing: 'right',
+      },
+      {
+        name: 'Espa Roba',
+        signature: 75559356,
+        side: 'espa',
+        region: 4,
+        x: 10,
+        y: 7,
+        facing: 'right',
+      },
+      {
+        name: 'Lumis',
+        signature: 47060154,
+        side: 'lumis',
+        region: 6,
+        x: 10,
+        y: 7,
+        facing: 'right',
+      },
+    ]
+    click('slots')
+    click('slot:0')
+    click('draft-auto')
+    const profiles = new Set()
+    for (const opponent of opponents) {
+      const stage = opponent.stage ?? 0,
+        expected = enemyDeckIds(stage, opponent.side),
+        monsters = expected.map((id) => cards.find((c) => c.id === id))
+      check(expected.length === 14, `${opponent.name}: 14 Karten`)
+      check(expected.includes(opponent.signature), `${opponent.name}: passende Schlüsselkarte`)
+      if (['pegasus', 'bonz', 'odion', 'espa', 'lumis'].includes(opponent.side))
+        check(
+          worldNpcs[opponent.side].card === opponent.signature,
+          `${opponent.name}: passende Nebenbelohnung`,
+        )
+      check(
+        monsters.every((c) => c && c.type === 'monster'),
+        `${opponent.name}: gültige Monster`,
+      )
+      check(
+        monsters.filter((c) => c.level < 5).length >= 6,
+        `${opponent.name}: genug ohne Tribut beschwörbare Monster`,
+      )
+      profiles.add(sort(expected))
+      click('savehome')
+      const saved = state()
+      saved.stage = stage
+      saved.starChips = stage * 2
+      saved.screen = 'map'
+      saved.world.region = opponent.region
+      saved.world.x = opponent.x
+      saved.world.y = opponent.y
+      saved.world.facing = opponent.facing
+      saved.world.sideWins = []
+      delete saved.sideDuel
+      localStorage.setItem(key, JSON.stringify(saved))
+      click('slots')
+      click('slot:0')
+      click('interact')
+      if (opponent.side) {
+        click(`npc-action:${opponent.side}`)
+        click('scene-skip')
+      } else {
+        click('duel')
+        click('scene-skip')
+      }
+      let duel = state().duel
+      check(
+        state().screen === 'duel' && duel.enemyHand.length === 3,
+        `${opponent.name}: Duell gestartet`,
+      )
+      check(
+        sort([...duel.enemyHand, ...duel.enemyDeck].map((c) => c.id)) === sort(expected),
+        `${opponent.name}: richtiges Deck im Duell`,
+      )
+      click('savehome')
+      click('slots')
+      click('slot:0')
+      duel = state().duel
+      check(
+        sort([...duel.enemyHand, ...duel.enemyDeck].map((c) => c.id)) === sort(expected),
+        `${opponent.name}: Deck bleibt nach Fortsetzen erhalten`,
+      )
+      if (opponent.side) {
+        click('savehome')
+        const winning = state()
+        winning.duel.turn = 2
+        winning.duel.enemyLP = 1
+        winning.duel.enemy = []
+        winning.duel.field = [{ card: cards.find((c) => c.id === 91152256), attacked: false }]
+        localStorage.setItem(key, JSON.stringify(winning))
+        click('slots')
+        click('slot:0')
+        click('selectfield:0')
+        click('direct')
+        const won = state()
+        check(
+          won.screen === 'reward' && won.world.sideWins.includes(opponent.side),
+          `${opponent.name}: Sieg gespeichert`,
+        )
+        check(
+          won.offers.length === 3 &&
+            won.offers.some((card) => card.id === worldNpcs[opponent.side].card),
+          `${opponent.name}: garantierte Karte in der Belohnung`,
+        )
+      }
+    }
+    check(profiles.size === opponents.length, 'Alle Gegner besitzen eigene Decklisten')
+  } catch (e) {
+    results.push('FAIL ' + e.message)
+  } finally {
+    keys.forEach((k, i) =>
+      backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+    )
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  }
+</script>

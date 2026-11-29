@@ -1,0 +1,267 @@
+<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const testKeys = ['duel-chronicles-slot-0', 'duel-chronicles-slot-1', 'duel-chronicles-meta-v1'],
+    backup = testKeys.map((k) => localStorage.getItem(k))
+  try {
+    for (const k of testKeys) localStorage.removeItem(k)
+    await import('../src/main.ts')
+    const results = [],
+      key = 'duel-chronicles-slot-0',
+      state = () => JSON.parse(localStorage.getItem(key)),
+      click = (a) => document.querySelector(`[data-action="${a}"]`)?.click()
+    const check = (v, s) => {
+      if (!v) throw Error(s)
+      results.push('OK ' + s)
+    }
+    const edit = (fn) => {
+      click('savehome')
+      const s = state()
+      fn(s)
+      if (s.world) s.world.encounterSteps = 1000
+      localStorage.setItem(key, JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+    }
+    try {
+      click('slots')
+      click('slot:0')
+      click('draft-auto')
+      edit((s) => { s.world.x = 10; s.world.y = 5 })
+      click('walk:12,5')
+      check(state().world.x === 12 && state().world.y === 5 && state().world.encounterSteps === 996, 'Click navigation routes around obstacles')
+      edit((s) => { s.world.x = 7; s.world.y = 9; s.world.facing = 'up' })
+      click('move:up')
+      click('move:up')
+      click('move:left')
+      click('move:left')
+      click('move:left')
+      click('interact')
+      check(document.body.innerText.includes('Solomon Muto'), 'Begegnung')
+      click('npc-action:solomon')
+      check(
+        state().deck.length === 16 && state().world.claims.includes('npc-solomon'),
+        'Geschenk gespeichert',
+      )
+      click('close')
+      click('interact')
+      check(
+        document.querySelector('[data-action="npc-action:solomon"]').disabled,
+        'Geschenk einmalig',
+      )
+      click('close')
+      document.querySelector('[data-action="deck"]').focus()
+      click('deck')
+      check(
+        document.querySelector('.deck-modal')?.contains(document.activeElement),
+        'Fokus im Dialog',
+      )
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      )
+      check(
+        !document.querySelector('.deck-modal') && document.activeElement?.dataset.action === 'deck',
+        'Escape und Fokus zurück',
+      )
+      click('deck')
+      click('trim:0')
+      check(state().deck.length === 15 && state().gold === 40, 'Karte für 20 Münzen entfernt')
+      click('close')
+      edit((s) => {
+        s.gold = 19
+      })
+      click('deck')
+      check(
+        document.querySelector('[data-action="trim:0"]').disabled,
+        'Entfernen ohne Münzen gesperrt',
+      )
+      click('close')
+      let edges = 0
+      for (let region = 0; region < 9; region++) {
+        const row = Math.floor(region / 3),
+          col = region % 3
+        for (const [direction, allowed, next, opposite] of [
+          ['up', row > 0, region - 3, 'down'],
+          ['down', row < 2, region + 3, 'up'],
+          ['left', col > 0, region - 1, 'right'],
+          ['right', col < 2, region + 1, 'left'],
+        ]) {
+          if (!allowed) continue
+          edit((s) => {
+            s.world.region = region
+            s.world.x = direction === 'left' ? 1 : direction === 'right' ? 13 : 7
+            s.world.y = direction === 'up' ? 1 : direction === 'down' ? 9 : 5
+          })
+          click('move:' + direction)
+          check(state().world.region === next, `Weg ${region} → ${next}`)
+          click('move:' + opposite)
+          check(state().world.region === region, `Rückweg ${next} → ${region}`)
+          edges++
+        }
+      }
+      check(edges === 24, 'Alle Gebietsübergänge')
+      edit((s) => {
+        s.world.region = 5
+        s.world.x = 5
+        s.world.y = 4
+        s.world.facing = 'up'
+      })
+      const beforeDiscovery = state().deck.length
+      click('interact')
+      check(
+        state().deck.length === beforeDiscovery + 1 &&
+          state().deck.at(-1).id === 45231177 &&
+          state().world.claims.includes('landmark-wreck'),
+        'Fundort vergibt neue Karte und speichert Fortschritt',
+      )
+      click('interact')
+      check(state().deck.length === beforeDiscovery + 1, 'Fundort nur einmal nutzbar')
+      edit((s) => {
+        s.world.region = 3
+        s.world.x = 5
+        s.world.y = 4
+        s.world.facing = 'up'
+        s.hp = 4000
+      })
+      click('interact')
+      check(!state().world.claims.includes('landmark-fountain'), 'Brunnen bei vollen LP erhalten')
+      edit((s) => {
+        s.hp = 3500
+      })
+      click('interact')
+      check(
+        state().hp === 4000 && state().world.claims.includes('landmark-fountain'),
+        'Brunnen heilt bis zum Maximum',
+      )
+      click('worldmap')
+      check(document.querySelectorAll('.island-cell').length === 9, 'Inselkarte')
+      click('close')
+      edit((s) => {
+        s.world.region = 1
+        s.world.x = 10
+        s.world.y = 7
+        s.world.facing = 'right'
+      })
+      click('interact')
+      click('npc-action:rex')
+      click('scene-skip')
+      check(state().sideDuel === 'rex' && state().screen === 'duel', 'Nebenduell')
+      edit((s) => {
+        s.duel.turn = 2
+        s.duel.enemyLP = 1
+        s.duel.enemy = []
+        s.duel.field = [{ card: s.deck[0], attacked: false }]
+      })
+      click('selectfield:0')
+      click('direct')
+      check(
+        state().screen === 'reward' &&
+          state().rewardKind === 'side' &&
+          state().world.sideWins.includes('rex'),
+        'Nebenbelohnung',
+      )
+      let before = state().deck.length
+      click('inspect-reward:0')
+      check(
+        !!document.querySelector('.offer-modal') && state().deck.length === before,
+        'Belohnung ansehen ohne Auswahl',
+      )
+      document.querySelector('.offer-modal [data-action="reward:0"]').click()
+      check(
+        state().stage === 0 &&
+          state().world.region === 1 &&
+          !document.querySelector('.offer-modal'),
+        'Belohnung aus Vorschau wählen',
+      )
+      edit((s) => {
+        s.world.region = 2
+        s.world.x = 7
+        s.world.y = 3
+        s.world.facing = 'up'
+      })
+      click('interact')
+      check(!document.querySelector('[data-action="duel"]'), 'Späterer Gegner gesperrt')
+      edit((s) => {
+        s.world.region = 0
+        s.world.x = 7
+        s.world.y = 3
+        s.world.facing = 'up'
+      })
+      click('interact')
+      click('duel')
+      click('scene-skip')
+      edit((s) => {
+        s.duel.turn = 2
+        s.duel.playerLP = 900
+        s.duel.enemyLP = 1
+        s.duel.enemy = []
+        s.duel.field = [{ card: s.deck[0], attacked: false }]
+      })
+      click('selectfield:0')
+      click('direct')
+      check(state().screen === 'cutscene' && state().hp === 1400, 'Turniersieg')
+      click('scene-skip')
+      click('reward:0')
+      check(state().stage === 1 && state().world.region === 0, 'Turnierfortschritt ohne Teleport')
+      edit((s) => {
+        s.world.region = 0
+        s.world.x = 4
+        s.world.y = 5
+        s.world.facing = 'left'
+        s.gold = 100
+      })
+      click('interact')
+      click('inspect-shop:0')
+      check(
+        !!document.querySelector('.offer-modal') && state().gold === 100,
+        'Shopkarte ansehen ohne Kauf',
+      )
+      document.querySelector('.offer-modal [data-action="buy:0"]').click()
+      click('next')
+      check(
+        state().world.shops['0-1'].length === 3 && state().world.soldByShop['0-1'].includes(0),
+        'Händlerbestand gespeichert',
+      )
+      click('interact')
+      check(
+        document.querySelectorAll('[data-action^="buy:"]').length === 3 &&
+          document.querySelector('[data-action="buy:0"]').disabled,
+        'Händlerbestand nach Rückkehr',
+      )
+      click('next')
+      edit((s) => {
+        s.deck = s.deck.slice(0, 12)
+        s.gold = 100
+      })
+      click('deck')
+      check(
+        document.querySelector('[data-action="trim:0"]').disabled,
+        'Deckminimum schützt vor Entfernen',
+      )
+      click('close')
+      click('savehome')
+      let s = state()
+      s.stage = 2
+      s.screen = 'map'
+      s.world = { x: 7, y: 9, facing: 'up', claimed: [0, 1], stock: [], stockStage: -1 }
+      localStorage.setItem(key, JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+      click('savehome')
+      s = state()
+      check(
+        s.world.region === 4 &&
+          s.world.claims.includes('chest-0') &&
+          s.world.claims.includes('chest-2'),
+        'Alter Spielstand migriert',
+      )
+    } catch (e) {
+      results.push('FAIL ' + e.message)
+    }
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  } finally {
+    testKeys.forEach((k, i) =>
+      backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+    )
+  }
+</script>

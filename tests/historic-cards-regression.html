@@ -1,0 +1,48 @@
+﻿<!doctype html>
+<meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const results = []
+  const check = (value, label) => {
+    if (!value) throw Error(label)
+    results.push('OK ' + label)
+  }
+  try {
+    const { default: historic } = await import('../src/tcg-2002.json')
+    const { cards, randomCards, yugiDraftPools } = await import('../src/cards.ts')
+    const { catalog } = await import('../src/catalog.ts')
+    const ids = new Set(cards.map((c) => c.id))
+    check(new Set(historic.map((c) => c.id)).size >= 600, 'Historischer Kartenbestand geladen')
+    check(
+      historic.every((c) => ids.has(c.id)),
+      'Alle historischen Karten im Archiv',
+    )
+    check(ids.size === cards.length, 'Karten-IDs eindeutig')
+    const unavailable = cards.filter((c) => c.catalogOnly)
+    check(unavailable.length > 0, 'Karten ohne implementierte Regeln markiert')
+    check(
+      cards.some((c) => c.id === 46986414 && !c.catalogOnly),
+      'Bisherige spielbare Karten bleiben verfügbar',
+    )
+    check(
+      Object.values(yugiDraftPools)
+        .flat()
+        .every((c) => !c.catalogOnly),
+      'Draft enthält nur spielbare Karten',
+    )
+    for (let i = 0; i < 300; i++) {
+      const offers = randomCards(3)
+      if (offers.length !== 3 || offers.some((c) => c.catalogOnly))
+        throw Error('Belohnung enthält Archivkarte')
+    }
+    check(true, 'Zufällige Belohnungen und Händler enthalten keine Archivkarten')
+    document.querySelector('#app').innerHTML = catalog()
+    check(
+      document.querySelectorAll('.catalog-unavailable').length === unavailable.length,
+      'Nicht spielbare Karten im Archiv gekennzeichnet',
+    )
+  } catch (error) {
+    results.push('FAIL ' + error.message)
+  }
+  document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+</script>

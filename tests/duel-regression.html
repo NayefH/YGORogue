@@ -1,0 +1,310 @@
+<!doctype html><meta charset="utf-8" />
+<div id="app"></div>
+<script type="module">
+  const testKeys = ['duel-chronicles-slot-0', 'duel-chronicles-meta-v1']
+  const backup = testKeys.map((k) => localStorage.getItem(k))
+  try {
+    for (const k of testKeys) localStorage.removeItem(k)
+    const { byId } = await import('../src/cards.ts')
+    await import('../src/main.ts')
+    const key = 'duel-chronicles-slot-0',
+      state = () => JSON.parse(localStorage.getItem(key)),
+      click = (a) => document.querySelector(`[data-action="${a}"]`)?.click(),
+      results = []
+    const check = (x, s) => {
+      if (!x) throw Error(s)
+      results.push('OK ' + s)
+    }
+    const edit = (fn) => {
+      click('savehome')
+      const s = state()
+      fn(s)
+      localStorage.setItem(key, JSON.stringify(s))
+      click('slots')
+      click('slot:0')
+    }
+    try {
+      click('slots')
+      click('slot:0')
+      click('draft-auto')
+      edit((s) => {
+        s.deck = [
+          91152256, 91152256, 97590747, 15025844, 13039848, 23771716, 14898066, 93013676, 40640057,
+          28279543, 70781052, 46986414, 83764718, 55144522, 44095762,
+        ].map(byId)
+        s.world.x = 7
+        s.world.y = 3
+        s.world.facing = 'up'
+      })
+      click('interact')
+      click('duel')
+      click('scene-skip')
+      let s = state()
+      check(s.duel.enemyHand.length === 3 && s.duel.enemyDeck.length === 11, 'Gegnerhand')
+      edit((s) => {
+        s.duel.hand = s.deck.slice()
+      })
+      let hand = document.querySelector('.hand'),
+        detail = document.querySelector('.selected-card-detail'),
+        arena = document.querySelector('.arena'),
+        play = document.querySelector('[data-action="play"]'),
+        direct = document.querySelector('[data-action="direct"]')
+      const handTop = hand.getBoundingClientRect().top
+      check(play.disabled && direct.disabled, 'Aktionen dauerhaft sichtbar')
+      hand.style.width = '200px'
+      hand.scrollLeft = 200
+      const before = hand.scrollLeft
+      document.querySelector('[data-action="hand:10"]').focus({ preventScroll: true })
+      click('hand:10')
+      check(
+        document.querySelector('.selected-card-detail .detail-preview img')?.dataset.cardId ===
+          String(state().duel.hand[10].id),
+        'Kartenvorschau zeigt Auswahl',
+      )
+      check(
+        document
+          .querySelector('.selected-card-detail')
+          ?.textContent.includes(state().duel.hand[10].name),
+        'Kartendetails',
+      )
+      check(
+        document.querySelector('.selected-card-detail') === detail &&
+          document.querySelector('.arena') === arena &&
+          document.querySelector('[data-action="play"]') === play &&
+          document.querySelector('[data-action="direct"]') === direct,
+        'Elemente bleiben erhalten',
+      )
+      check(
+        Math.abs(document.querySelector('.hand').getBoundingClientRect().top - handTop) < 2,
+        'Keine Layoutverschiebung bei Auswahl',
+      )
+      check(
+        document.activeElement?.dataset.action === 'hand:10' &&
+          document.activeElement.getAttribute('aria-pressed') === 'true',
+        'Tastaturfokus',
+      )
+      check(document.querySelector('.hand').scrollLeft === before, 'Handposition erhalten')
+      let image = document.querySelector('.hand .card-art img')
+      check(
+        image.getAttribute('src') === `/cards/${image.dataset.cardId}.jpg`,
+        'Vollständiges Kartenmotiv',
+      )
+      image.dispatchEvent(new Event('error'))
+      image.dispatchEvent(new Event('error'))
+      check(image.hidden && !!document.querySelector('.hand .art-fallback'), 'Kartenbild-Fallback')
+      click('hand:9')
+      check(
+        document.querySelector('.hand .card-art img') === image && image.hidden,
+        'Kartenbild wird nicht neu geladen',
+      )
+      edit((s) => {
+        const d = s.duel,
+          low = s.deck.find((c) => c.id === 91152256),
+          high = s.deck.find((c) => c.id === 70781052)
+        d.turn = 1
+        d.field = [{ card: low, attacked: false }]
+        d.enemy = []
+        d.enemyHand = [high]
+        d.enemyDeck = [high, low, low]
+        d.playerLP = 4000
+        d.deck = s.deck.slice()
+        d.hand = []
+      })
+      click('selectfield:0')
+      check(
+        document.querySelector('[data-action="direct"]').disabled && state().duel.enemyLP === 4000,
+        'Kein Angriff im ersten Zug',
+      )
+      edit((s) => {
+        s.duel.field = []
+      })
+      click('endturn')
+      s = state()
+      check(
+        s.duel.enemy.length === 0 && s.duel.enemyHand.length === 2,
+        'Tributmonster bleiben auf der Hand',
+      )
+      click('endturn')
+      s = state()
+      check(
+        s.duel.enemy.length === 1 &&
+          s.duel.enemy[0].card.id === 91152256 &&
+          s.duel.enemyHand.length === 2,
+        'Gegner beschwört niedriges Monster',
+      )
+      click('endturn')
+      s = state()
+      check(
+        s.duel.enemy.some((u) => u.card.id === 70781052) && s.duel.enemyHand.length === 2,
+        'Gegner nutzt sinnvolles Tribut',
+      )
+      check(
+        s.duel.log.includes('Tribut') && s.duel.log.includes('Du ziehst'),
+        'Gegnerzug vollständig protokolliert',
+      )
+      edit((s) => {
+        const d = s.duel,
+          trap = s.deck.find((c) => c.id === 44095762)
+        d.turn = 2
+        d.enemy = []
+        d.hand = [trap]
+        d.field = []
+        d.selected = null
+      })
+      click('hand:0')
+      check(
+        document.body.innerText.includes('FALLE') && document.body.innerText.includes('AKTIVIEREN'),
+        'Falle korrekt beschriftet',
+      )
+      check(
+        document.querySelector('[data-action="play"]').disabled &&
+          document
+            .querySelector('.card-detail-hint')
+            .textContent.includes('Kein gegnerisches Monster'),
+        'Ungültige Aktion erklärt und gesperrt',
+      )
+      click('play')
+      check(state().duel.hand.length === 1, 'Falle ohne Ziel bleibt erhalten')
+      edit((s) => {
+        const d = s.duel,
+          monster = s.deck.find((c) => c.id === 91152256)
+        d.enemy = [{ card: monster, attacked: false }]
+        d.selected = null
+      })
+      click('hand:0')
+      click('play')
+      check(
+        state().duel.hand.length === 0 && state().duel.enemy.length === 0,
+        'Falle zerstört Ziel',
+      )
+      edit((s) => {
+        const d = s.duel,
+          pot = s.deck.find((c) => c.id === 55144522),
+          monster = s.deck.find((c) => c.id === 91152256)
+        d.hand = [pot]
+        d.deck = [monster]
+        d.selected = null
+      })
+      click('hand:0')
+      click('play')
+      check(
+        state().duel.hand.length === 1 && state().duel.deck.length === 1,
+        'Ziehkarte bei zu kleinem Deck erhalten',
+      )
+      edit((s) => {
+        const d = s.duel,
+          heal = s.deck.find((c) => c.id === 83764718)
+        d.hand = [heal]
+        d.playerLP = 4000
+        d.deck = s.deck.slice()
+        d.selected = null
+      })
+      click('hand:0')
+      click('play')
+      check(state().duel.hand.length === 1, 'Heilkarte bei vollen LP erhalten')
+      edit((s) => {
+        const d = s.duel,
+          low = s.deck.find((c) => c.id === 91152256)
+        d.turn = 2
+        d.field = [{ card: low, attacked: false }]
+        d.enemy = []
+      })
+      click('selectfield:0')
+      check(!document.querySelector('[data-action="direct"]').disabled, 'Monster gewählt')
+      click('savehome')
+      click('slots')
+      click('slot:0')
+      check(
+        document.querySelector('[data-action="direct"]').disabled,
+        'Auswahl wird beim Fortsetzen zurückgesetzt',
+      )
+      edit((s) => {
+        const d = s.duel,
+          strong = s.deck.find((c) => c.id === 14898066),
+          weak = s.deck.find((c) => c.id === 91152256),
+          high = s.deck.find((c) => c.id === 70781052)
+        d.turn = 2
+        d.hand = [high]
+        d.field = [
+          { card: strong, attacked: false },
+          { card: weak, attacked: false },
+        ]
+        d.summoned = false
+        d.selected = null
+      })
+      click('hand:0')
+      click('play')
+      s = state()
+      check(
+        s.duel.field.some((u) => u.card.id === 14898066) &&
+          !s.duel.field.some((u) => u.card.id === 91152256),
+        'Schwächstes Monster als Tribut',
+      )
+      edit((s) => {
+        const d = s.duel,
+          low = s.deck.find((c) => c.id === 91152256)
+        delete d.enemyHand
+        d.enemyDeck = [low, low]
+        d.field = []
+        d.enemy = []
+        d.playerLP = 4000
+      })
+      click('endturn')
+      check(Array.isArray(state().duel.enemyHand), 'Alter Spielstand ohne Gegnerhand')
+      edit((s) => {
+        const d = s.duel,
+          low = s.deck.find((c) => c.id === 91152256)
+        d.turn = 2
+        d.playerLP = 900
+        d.enemyLP = 1
+        d.enemy = []
+        d.field = [{ card: low, attacked: false }]
+        d.hand = []
+      })
+      click('selectfield:0')
+      click('direct')
+      s = state()
+      check(s.screen === 'cutscene' && s.hp === 1400, 'Erholung nach Turniersieg')
+      edit((s) => {
+        s.screen = 'map'
+        delete s.duel
+        s.hp = 1000
+        s.gold = 100
+        s.world.region = 0
+        s.world.x = 4
+        s.world.y = 5
+        s.world.facing = 'left'
+      })
+      click('interact')
+      click('heal')
+      s = state()
+      check(
+        s.hp === 1800 && s.gold === 60 && s.world.healed.includes('0-0'),
+        'Heilung Preis und Speicherung',
+      )
+      click('next')
+      click('interact')
+      check(document.querySelector('[data-action="heal"]').disabled, 'Heilung nur einmal pro Runde')
+      click('next')
+      edit((s) => {
+        s.stage = 1
+        s.world.region = 0
+        s.world.x = 4
+        s.world.y = 5
+        s.world.facing = 'left'
+      })
+      click('interact')
+      check(
+        !document.querySelector('[data-action="heal"]').disabled,
+        'Heilung in nächster Runde verfügbar',
+      )
+    } catch (e) {
+      results.push('FAIL ' + e.message)
+    }
+    document.body.insertAdjacentHTML('beforeend', `<pre id="result">${results.join(' | ')}</pre>`)
+  } finally {
+    testKeys.forEach((k, i) =>
+      backup[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, backup[i]),
+    )
+  }
+</script>
